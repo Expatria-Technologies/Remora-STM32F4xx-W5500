@@ -204,7 +204,8 @@ int8_t checkJson()
     }
     printf("mod = %d, padding = %d\n", mod, padding);
 
-	// Compute CRC
+	// Compute CRC (crc32 is a global: reset it, otherwise a second check uses a stale value)
+    crc32 = 0;
     char* ptr = (char *)(JSON_UPLOAD_ADDRESS + METADATA_LEN);
     for (int i = 0; i < meta->jsonLength + padding; i++)
     {
