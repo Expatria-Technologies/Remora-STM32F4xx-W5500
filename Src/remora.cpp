@@ -113,6 +113,8 @@ Module* Modbus;
 struct udp_pcb *upcb_rs485;
 rs485Data_t rs485Data;
 rs485Data_t* ptrRs485Data = &rs485Data;
+static ip_addr_t rs485_peer_ip;      // reply to the sender of the last RS485 packet
+static u16_t rs485_peer_port = 0;
 void udp_rs485_data_send(void);
 #endif
 
@@ -883,9 +885,14 @@ void udp_rs485_data_callback(void *arg, struct udp_pcb *upcb, struct pbuf *p, co
     //received data from host needs to be sent out the uart, for now print to screen.
     //printf("RS485 bytes %d: %s\r\n", p->len, p->payload);
 
+    // remember the sender, copy bounded to BUFFER_SIZE
+    ip_addr_copy(rs485_peer_ip, *addr);
+    rs485_peer_port = port;
     if(ptrRs485Data->to_counter == 0){
-        memcpy((void *)&ptrRs485Data->touartbuffer, p->payload, p->len);
-        ptrRs485Data->to_counter = p->len;
+        u16_t n = (p->tot_len > BUFFER_SIZE) ? BUFFER_SIZE : p->tot_len;
+        pbuf_copy_partial(p, (void *)ptrRs485Data->touartbuffer, n, 0);
+        __DMB();
+        ptrRs485Data->to_counter = n;
     }
 
 	// Free the p buffer
@@ -897,27 +904,19 @@ void udp_rs485_data_send()
 	int txlen = 0;
 	struct pbuf *txBuf;
     
-    //check to see if there are any UART bytes to send
-    if(ptrRs485Data->from_counter){
-        txlen = ptrRs485Data->from_counter;
-        // allocate pbuf from RAM
-        txBuf = pbuf_alloc(PBUF_TRANSPORT, txlen, PBUF_RAM);
-
-        // copy the data into the buffer
-        pbuf_take(txBuf, (char*)&ptrRs485Data->fromuartbuffer, txlen);
-
-        //RS485_UDP_PORT
-        // Connect to the remote client
-        udp_connect(upcb_rs485, &g_ip, RS485_UDP_PORT);
-
-        // Send a Reply to the Client
-        udp_send(upcb_rs485, txBuf);
-
-        // free the UDP connection, so we can accept new clients
-        udp_disconnect(upcb_rs485);
-
-        // Free the p_tx buffer
-        pbuf_free(txBuf);
+    // send to the remembered sender (not g_ip, the board itself), then reset the counter
+    txlen = ptrRs485Data->from_counter;
+    if(txlen){
+        if(rs485_peer_port){
+            txBuf = pbuf_alloc(PBUF_TRANSPORT, txlen, PBUF_RAM);
+            if(txBuf != NULL){
+                pbuf_take(txBuf, (char*)&ptrRs485Data->fromuartbuffer, txlen);
+                udp_sendto(upcb_rs485, txBuf, &rs485_peer_ip, rs485_peer_port);
+                pbuf_free(txBuf);
+            }
+        }
+        __DMB();
+        ptrRs485Data->from_counter = 0;
     }
 }
 #endif
