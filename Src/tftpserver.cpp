@@ -266,7 +266,7 @@ static int IAP_tftp_process_write(struct udp_pcb *upcb, const ip_addr_t *to, int
     static FLASH_EraseInitTypeDef erase = {
         .TypeErase = FLASH_TYPEERASE_SECTORS,
         .Banks = FLASH_BANK_1,
-        .Sector = JSON_SECTOR,        
+        .Sector = JSON_UPLOAD_SECTOR,   // erase the upload area, not the stored config
         .NbSectors = 1,
         .VoltageRange = FLASH_VOLTAGE_RANGE_3
     };
