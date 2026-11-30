@@ -137,13 +137,15 @@ void ModbusRS485::update()
 
 	if(modrs485Data->from_counter == 0) //if previous transmissions are finished
 	{
+		// c initialised, read bounded to BUFFER_SIZE, counter published last
 		int_fast16_t c;
-		while(c != -1){
-		c = serial2GetC();
-			if(c!=-1) {
-				modrs485Data->fromuartbuffer[modrs485Data->from_counter] = (char) c;
-				modrs485Data->from_counter++;
-			}
+		uint8_t n = 0;
+		while(n < BUFFER_SIZE && (c = serial2GetC()) != -1) {
+			modrs485Data->fromuartbuffer[n++] = (char) c;
+		}
+		if(n) {
+			__DMB();
+			modrs485Data->from_counter = n;
 		}
 	}
 	
